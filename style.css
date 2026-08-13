@@ -883,6 +883,39 @@ body::before {
   margin: 0 0 10px;
 }
 
+.recommendations-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  background: var(--card-bg-subtle);
+  border-radius: 6px;
+}
+
+.recommendations-note p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.recommendations-note-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: rgba(166, 129, 60, 0.15);
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 700;
+  font-style: normal;
+}
+
 .recommendation-list {
   display: flex;
   flex-direction: column;
@@ -944,6 +977,24 @@ body::before {
   font-size: 14px;
   font-weight: 600;
   color: var(--ink);
+}
+
+.recommendation-steps {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recommendation-step-note {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  font-style: italic;
+  color: var(--ink-muted);
 }
 
 .recommendation .check-cta {

@@ -647,9 +647,13 @@ function createExtrasSection(extras) {
   return section;
 }
 
-// Builds a single recommendation block. rec is { issue, fix }: fix is null
-// for the "all clear" case, which renders as a single confirmation line
-// instead of an issue/fix pair.
+// Builds a single recommendation block. rec is { issue, fix } or
+// { issue, steps }: fix is null for the "all clear" case, which renders as
+// a single confirmation line instead of an issue/fix pair. When steps (an
+// array) is present instead of fix, "What to do" renders as a numbered
+// list rather than a single sentence, for fixes that are genuinely
+// sequential. Each entry in steps is either a plain string, or
+// { text, note } when that step needs a smaller muted sub-line underneath.
 function createRecommendationItem(rec) {
   const item = document.createElement('div');
 
@@ -673,13 +677,34 @@ function createRecommendationItem(rec) {
   issueRow.appendChild(document.createTextNode(rec.issue));
   item.appendChild(issueRow);
 
-  const fixRow = document.createElement('p');
+  const fixRow = document.createElement('div');
   fixRow.className = 'recommendation-row recommendation-fix';
   const fixLabel = document.createElement('span');
   fixLabel.className = 'recommendation-label';
   fixLabel.textContent = 'What to do: ';
   fixRow.appendChild(fixLabel);
-  fixRow.appendChild(document.createTextNode(rec.fix));
+  if (Array.isArray(rec.steps)) {
+    const stepsList = document.createElement('ol');
+    stepsList.className = 'recommendation-steps';
+    rec.steps.forEach(step => {
+      const stepItem = document.createElement('li');
+      if (typeof step === 'string') {
+        stepItem.textContent = step;
+      } else {
+        stepItem.appendChild(document.createTextNode(step.text));
+        if (step.note) {
+          const note = document.createElement('span');
+          note.className = 'recommendation-step-note';
+          note.textContent = step.note;
+          stepItem.appendChild(note);
+        }
+      }
+      stepsList.appendChild(stepItem);
+    });
+    fixRow.appendChild(stepsList);
+  } else {
+    fixRow.appendChild(document.createTextNode(rec.fix));
+  }
   item.appendChild(fixRow);
 
   // The DKIM "not found" recommendation gets the same shortcut into the
@@ -695,6 +720,24 @@ function createRecommendationItem(rec) {
   }
 
   return item;
+}
+
+// A single general note shown once above the recommendation cards, not
+// per-card, since every fix below involves editing DNS records rather
+// than anything on the website itself.
+function createRecommendationsNote() {
+  const note = document.createElement('div');
+  note.className = 'recommendations-note';
+  const icon = document.createElement('span');
+  icon.className = 'recommendations-note-icon';
+  icon.textContent = 'i';
+  icon.setAttribute('aria-hidden', 'true');
+  const text = document.createElement('p');
+  text.textContent = "These changes are made in your domain's DNS settings, wherever you manage your domain " +
+    '(e.g. Cloudflare, GoDaddy, Namecheap), not on your website itself.';
+  note.appendChild(icon);
+  note.appendChild(text);
+  return note;
 }
 
 // Star icon path (Material "star" glyph, 24x24 viewBox). Fill/outline is
@@ -864,6 +907,11 @@ function renderResult(data, customSelector) {
     list.appendChild(createRecommendationItem(rec));
   });
   recommendations.appendChild(heading);
+  // Only shown when there's actually something to fix — the "all clear"
+  // case (a single rec with fix: null) has no DNS changes to point to.
+  if (data.recommendations.some(rec => rec.fix !== null)) {
+    recommendations.appendChild(createRecommendationsNote());
+  }
   recommendations.appendChild(list);
 
   result.appendChild(grid);

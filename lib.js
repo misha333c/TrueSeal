@@ -543,7 +543,7 @@ function buildScoreAndAdvice(spf, dkim, dmarc) {
       recommendations.push({
         issue: `Your DKIM key (selector "${dkim.selector}") is only ${keyStrength.bits}-bit RSA, which is ` +
           'below the 1024-bit floor generally considered secure against factoring attacks.',
-        fix: 'Rotate to a 2048-bit key.',
+        fix: 'Generate a new 2048-bit DKIM key and update the DKIM TXT record at your selector (selector._domainkey.yourdomain.com) with it.',
         severity: 'fail'
       });
     } else {
@@ -552,7 +552,7 @@ function buildScoreAndAdvice(spf, dkim, dmarc) {
         recommendations.push({
           issue: `Your DKIM key (selector "${dkim.selector}") is ${keyStrength.bits}-bit RSA. It's not insecure, ` +
             'but below the modern 2048-bit baseline.',
-          fix: 'Worth upgrading to a 2048-bit key next time DKIM settings are touched.',
+          fix: 'Next time you touch DKIM settings, generate a new 2048-bit key and update the DKIM TXT record at your selector to use it.',
           severity: 'info'
         });
       }
@@ -581,21 +581,21 @@ function buildScoreAndAdvice(spf, dkim, dmarc) {
       score += 30;
       recommendations.push({
         issue: 'Your DMARC policy is set to "p=quarantine", which sends suspicious mail to spam rather than blocking it outright, a solid middle ground.',
-        fix: "Good spot. Move to full blocking once you're confident it's safe.",
+        fix: 'Once you\'ve confirmed legitimate mail reliably passes SPF/DKIM, update the DMARC TXT record at "_dmarc.yourdomain.com" and change "p=quarantine" to "p=reject" for the strongest protection.',
         severity: 'info'
       });
     } else if (dmarc.policy === 'none') {
       score += 15;
       recommendations.push({
         issue: 'Your DMARC policy is set to "p=none". A record exists and you\'ll receive reports, but it isn\'t enforcing anything yet, so spoofed mail is delivered normally.',
-        fix: "You're watching, not blocking yet. Turn on real protection once you trust your setup.",
+        fix: 'Once you\'ve confirmed legitimate mail reliably passes SPF/DKIM, update the DMARC TXT record at "_dmarc.yourdomain.com" and change "p=none" to "p=quarantine" or "p=reject" so the record actually protects you.',
         severity: 'warn'
       });
     } else {
       score += 10;
       recommendations.push({
         issue: "Your DMARC record doesn't say what to do with suspicious mail.",
-        fix: 'Add a policy so servers know whether to block, flag, or allow it.',
+        fix: 'Update the DMARC TXT record at "_dmarc.yourdomain.com" and add a policy, like "p=quarantine", so the record actually does something.',
         severity: 'warn'
       });
     }
@@ -604,13 +604,13 @@ function buildScoreAndAdvice(spf, dkim, dmarc) {
       if (dmarc.policy === 'none') {
         recommendations.push({
           issue: "You're not getting any reports on who's sending mail as your domain.",
-          fix: 'Add a reporting address to start seeing that.',
+          fix: 'Update the DMARC TXT record at "_dmarc.yourdomain.com" to add "rua=mailto:you@yourdomain.com", then consider moving to "p=quarantine" or "p=reject" once you\'ve reviewed the reports.',
           severity: 'warn'
         });
       } else if (dmarc.policy === 'reject' || dmarc.policy === 'quarantine') {
         recommendations.push({
           issue: "Your DMARC policy is already enforcing, but you're not getting any reports on who's sending mail as your domain.",
-          fix: 'Add a reporting address to start seeing that.',
+          fix: 'Update the DMARC TXT record at "_dmarc.yourdomain.com" to add "rua=mailto:you@yourdomain.com" to start receiving aggregate reports.',
           severity: 'info'
         });
       }
@@ -624,7 +624,17 @@ function buildScoreAndAdvice(spf, dkim, dmarc) {
         recommendations.push({
           issue: `${relaxedProtocols.join(' and ')} alignment ${relaxedProtocols.length > 1 ? 'are' : 'is'} ` +
             'set to relaxed (the default), which allows a subdomain of your sending/signing domain to still count as aligned.',
-          fix: 'This is optional hardening, not required. Only switch to strict alignment ("adkim=s"/"aspf=s") after confirming your legitimate mail already passes SPF/DKIM from the exact sending domain, since strict mode will break alignment for mail sent from subdomains.',
+          steps: [
+            {
+              text: 'Confirm your legitimate mail already passes SPF and DKIM from the exact sending domain, not a subdomain.',
+              note: 'Run this checker on the exact domain your emails send from (not a subdomain) and confirm SPF and DKIM both show as found.'
+            },
+            'Update the DMARC TXT record at "_dmarc.yourdomain.com" and add "adkim=s; aspf=s" to switch to strict alignment.',
+            {
+              text: 'This will break alignment for mail sent from subdomains, so skip this if you send mail from subdomains.',
+              note: 'If you\'re not sure, this usually only applies if you send email from something like "mail.yourdomain.com" instead of "yourdomain.com" directly.'
+            }
+          ],
           severity: 'info'
         });
       }
