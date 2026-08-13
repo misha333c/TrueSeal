@@ -172,6 +172,14 @@ body::before {
   margin-top: 8px;
 }
 
+.selector-toggle-caption {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
 #selector-input {
   width: 100%;
   box-sizing: border-box;
@@ -351,6 +359,21 @@ body::before {
 @media (max-width: 600px) {
   .hero {
     box-sizing: border-box;
+  }
+
+  .hero-steps {
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+
+  .hero-step {
+    max-width: 280px;
+  }
+
+  .hero-step-arrow {
+    display: none;
   }
 
   .hero-product-frame {
@@ -2037,6 +2060,63 @@ body::before {
   background: var(--paper);
   border: 1px solid var(--grid);
   box-shadow: 0 30px 70px -24px rgba(27, 27, 35, 0.35);
+}
+
+.hero-steps {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  max-width: 620px;
+  margin: 0 0 32px;
+}
+
+.hero-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 150px;
+  text-align: center;
+}
+
+.hero-step-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: rgba(166, 129, 60, 0.12);
+  border: 1px solid var(--gold);
+  color: var(--seal);
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.hero-step-label {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.hero-step-sub {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.hero-step-arrow {
+  flex-shrink: 0;
+  margin-top: 18px;
+  color: var(--gold);
+  font-size: 14px;
 }
 
 .trust-points {
