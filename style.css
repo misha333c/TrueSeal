@@ -515,26 +515,80 @@ body::before {
   color: var(--red);
 }
 
-.verdict-text {
+.verdict-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   align-self: stretch;
   margin: 2px 0 0;
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 1.4;
+  padding: 10px 12px;
+  border: 1px solid var(--grid);
+  border-left: 4px solid var(--border);
+  border-radius: 6px;
   text-align: left;
 }
 
-.verdict-fail {
+.verdict-box-fail {
+  background: rgba(248, 113, 113, 0.14);
+  border-left-color: var(--red);
+}
+
+.verdict-box-warn {
+  background: rgba(251, 191, 36, 0.14);
+  border-left-color: var(--amber);
+}
+
+.verdict-box-good {
+  background: rgba(74, 222, 128, 0.14);
+  border-left-color: var(--green);
+}
+
+.verdict-box-info {
+  background: var(--card-bg-subtle);
+  border-left-color: var(--gold);
+}
+
+.verdict-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.verdict-icon-fail {
+  background: rgba(248, 113, 113, 0.22);
   color: var(--red);
 }
 
-.verdict-warn {
+.verdict-icon-warn {
+  background: rgba(251, 191, 36, 0.22);
   color: var(--amber);
 }
 
-.verdict-info,
-.verdict-good {
-  color: var(--ink-muted);
+.verdict-icon-good {
+  background: rgba(74, 222, 128, 0.22);
+  color: var(--green);
+}
+
+.verdict-icon-info {
+  background: rgba(166, 129, 60, 0.15);
+  color: var(--gold);
+}
+
+.verdict-text {
+  flex: 1;
+  margin: 0;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--ink);
 }
 
 /* Domain heading + star toggle, sitting above the result grid. The star
@@ -886,16 +940,17 @@ body::before {
 .recommendations-note {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
   margin: 0 0 14px;
   padding: 10px 12px;
   background: var(--card-bg-subtle);
+  border: 1px solid var(--gold);
   border-radius: 6px;
 }
 
 .recommendations-note p {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-muted);
 }
@@ -905,13 +960,13 @@ body::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   margin-top: 1px;
   border-radius: 50%;
-  background: rgba(166, 129, 60, 0.15);
+  background: rgba(166, 129, 60, 0.22);
   color: var(--gold);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   font-style: normal;
 }

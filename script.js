@@ -418,11 +418,24 @@ function createTechDetails(record, tags) {
 // "What does this mean?" toggle. verdict.severity ('fail' | 'warn' | 'info'
 // | 'good') reuses the same color classes as the pass/fail check icons and
 // score ring, rather than introducing a separate color scheme.
+const VERDICT_ICONS = { fail: '✕', warn: '!', info: 'i', good: '✓' };
+
 function createVerdictText(verdict) {
+  const box = document.createElement('div');
+  box.className = `verdict-box verdict-box-${verdict.severity}`;
+
+  const icon = document.createElement('span');
+  icon.className = `verdict-icon verdict-icon-${verdict.severity}`;
+  icon.textContent = VERDICT_ICONS[verdict.severity] || 'i';
+  icon.setAttribute('aria-hidden', 'true');
+  box.appendChild(icon);
+
   const p = document.createElement('p');
   p.className = `verdict-text verdict-${verdict.severity}`;
   p.textContent = verdict.text;
-  return p;
+  box.appendChild(p);
+
+  return box;
 }
 
 // Builds the collapsed-by-default "What does this mean?" panel that explains
