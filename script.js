@@ -660,6 +660,187 @@ function createExtrasSection(extras) {
   return section;
 }
 
+// Jargon-term tooltips. A handful of DNS/DKIM/DMARC terms show up inside
+// recommendation "What to do" text and the alignment card's step sub-lines
+// without ever being explained. wrapJargonText() scans a plain string for
+// any of the terms below and returns a fragment with each match swapped
+// for an accessible <span role="button"> + hidden popover, so call sites
+// just do fixRow.appendChild(wrapJargonText(rec.fix)) instead of
+// createTextNode(rec.fix). Deliberately excludes "SPF"/"DKIM"/"DMARC"
+// themselves, which are already explained elsewhere on the page.
+const JARGON_TERMS = [
+  {
+    pattern: /\bTXT records?\b/gi,
+    text: "A line of text you add in your domain's DNS settings. Email authentication rules like SPF, DKIM, and DMARC all live in TXT records."
+  },
+  {
+    // The negative lookahead skips "selector" when it's actually the start
+    // of an example hostname like "selector._domainkey.yourdomain.com" —
+    // that's already self-explanatory in context, so it doesn't need (and
+    // shouldn't get) its own tooltip glued onto the front of it.
+    pattern: /\bselector\b(?!\.)/gi,
+    text: 'A label that points to your DKIM key, e.g. "google" in google._domainkey.yourdomain.com. Different email providers use different selector names.'
+  },
+  {
+    pattern: /\b2048-bit key\b/gi,
+    text: "The strength of your DKIM key. Higher numbers are harder to fake; 2048-bit is today's standard, 1024-bit is outdated but not immediately unsafe."
+  },
+  {
+    // Matches "adkim=s" alone, or "adkim=s; aspf=s" as one combined span
+    // when they appear together, so they share a single tooltip instead of
+    // two adjacent ones saying the same thing.
+    pattern: /adkim=s(?:;\s*aspf=s)?|aspf=s/g,
+    text: 'Switches DKIM/SPF alignment from "loose" (subdomains count as a match) to "strict" (only the exact domain counts). Stricter is safer but can break mail sent from subdomains.'
+  },
+  {
+    pattern: /p=(?:none|quarantine|reject)/g,
+    text: "DMARC's instruction for suspicious mail: none = do nothing but log it, quarantine = send to spam, reject = block it outright."
+  },
+  {
+    pattern: /rua=mailto:/g,
+    text: "The email address DMARC sends periodic reports to, showing who's sending mail as your domain (legitimate or not)."
+  }
+];
+
+let jargonIdCounter = 0;
+let activeJargonTrigger = null;
+let activeJargonTooltip = null;
+
+// (hover: hover) + (pointer: fine) is the standard way to tell "has a mouse
+// that can hover" apart from touch, so mouseenter isn't relied on for tap
+// gestures (mobile browsers fire it inconsistently around click/focus).
+const supportsHoverTooltips = typeof window.matchMedia === 'function' &&
+  window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+function hideActiveJargonTooltip() {
+  if (activeJargonTooltip) {
+    activeJargonTooltip.classList.remove('is-visible');
+    if (activeJargonTrigger) activeJargonTrigger.classList.remove('is-open');
+    activeJargonTooltip = null;
+    activeJargonTrigger = null;
+  }
+}
+
+// Keeps the popover on-screen near narrow viewport edges by measuring it
+// after layout rather than trusting a pure-CSS centered position.
+function positionJargonTooltip(trigger, tooltip) {
+  const margin = 8;
+  const rect = trigger.getBoundingClientRect();
+
+  let left = rect.left + rect.width / 2 - tooltip.offsetWidth / 2;
+  left = Math.min(Math.max(left, margin), window.innerWidth - tooltip.offsetWidth - margin);
+
+  let top = rect.top - tooltip.offsetHeight - 8;
+  if (top < margin) {
+    top = rect.bottom + 8;
+  }
+
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+}
+
+function showJargonTooltip(trigger) {
+  const tooltip = document.getElementById(trigger.getAttribute('aria-describedby'));
+  if (!tooltip) return;
+  if (activeJargonTooltip && activeJargonTooltip !== tooltip) {
+    hideActiveJargonTooltip();
+  }
+  positionJargonTooltip(trigger, tooltip);
+  tooltip.classList.add('is-visible');
+  trigger.classList.add('is-open');
+  activeJargonTrigger = trigger;
+  activeJargonTooltip = tooltip;
+}
+
+// Dismiss on tap/click elsewhere or Escape. Scrolling/resizing repositions
+// the still-open popover instead of closing it — closing on scroll would
+// also kill it the instant it opens, since focusing an off-screen term
+// makes the browser auto-scroll it into view, which itself fires a scroll
+// event.
+document.addEventListener('click', hideActiveJargonTooltip);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideActiveJargonTooltip();
+});
+function repositionActiveJargonTooltip() {
+  if (activeJargonTrigger && activeJargonTooltip) {
+    positionJargonTooltip(activeJargonTrigger, activeJargonTooltip);
+  }
+}
+window.addEventListener('scroll', repositionActiveJargonTooltip, true);
+window.addEventListener('resize', repositionActiveJargonTooltip);
+
+function createJargonSpan(term, tooltipText) {
+  const id = `jargon-tooltip-${++jargonIdCounter}`;
+
+  const trigger = document.createElement('span');
+  trigger.className = 'jargon-term';
+  trigger.tabIndex = 0;
+  trigger.setAttribute('role', 'button');
+  trigger.setAttribute('aria-describedby', id);
+  trigger.textContent = term;
+
+  const tooltip = document.createElement('span');
+  tooltip.className = 'jargon-tooltip';
+  tooltip.id = id;
+  tooltip.setAttribute('role', 'tooltip');
+  tooltip.textContent = tooltipText;
+  trigger.appendChild(tooltip);
+
+  if (supportsHoverTooltips) {
+    trigger.addEventListener('mouseenter', () => showJargonTooltip(trigger));
+    trigger.addEventListener('mouseleave', hideActiveJargonTooltip);
+  }
+  // Focus covers both keyboard tab navigation and touch (tapping a
+  // focusable element focuses it), so tap-to-show and keyboard-to-show
+  // fall out of the same handler.
+  trigger.addEventListener('focus', () => showJargonTooltip(trigger));
+  trigger.addEventListener('blur', hideActiveJargonTooltip);
+  trigger.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      showJargonTooltip(trigger);
+    }
+  });
+  // stopPropagation so this click doesn't immediately bubble into the
+  // document-level listener above and close the tooltip it just opened.
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showJargonTooltip(trigger);
+  });
+
+  return trigger;
+}
+
+function wrapJargonText(text) {
+  const frag = document.createDocumentFragment();
+  const matches = [];
+
+  JARGON_TERMS.forEach(term => {
+    const re = new RegExp(term.pattern.source, term.pattern.flags);
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      matches.push({ start: m.index, end: m.index + m[0].length, text: m[0], tooltip: term.text });
+      if (m[0].length === 0) re.lastIndex++;
+    }
+  });
+  matches.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+
+  let cursor = 0;
+  matches.forEach(m => {
+    if (m.start < cursor) return;
+    if (m.start > cursor) {
+      frag.appendChild(document.createTextNode(text.slice(cursor, m.start)));
+    }
+    frag.appendChild(createJargonSpan(m.text, m.tooltip));
+    cursor = m.end;
+  });
+  if (cursor < text.length) {
+    frag.appendChild(document.createTextNode(text.slice(cursor)));
+  }
+
+  return frag;
+}
+
 // Builds a single recommendation block. rec is { issue, fix } or
 // { issue, steps }: fix is null for the "all clear" case, which renders as
 // a single confirmation line instead of an issue/fix pair. When steps (an
@@ -702,13 +883,13 @@ function createRecommendationItem(rec) {
     rec.steps.forEach(step => {
       const stepItem = document.createElement('li');
       if (typeof step === 'string') {
-        stepItem.textContent = step;
+        stepItem.appendChild(wrapJargonText(step));
       } else {
-        stepItem.appendChild(document.createTextNode(step.text));
+        stepItem.appendChild(wrapJargonText(step.text));
         if (step.note) {
           const note = document.createElement('span');
           note.className = 'recommendation-step-note';
-          note.textContent = step.note;
+          note.appendChild(wrapJargonText(step.note));
           stepItem.appendChild(note);
         }
       }
@@ -716,7 +897,7 @@ function createRecommendationItem(rec) {
     });
     fixRow.appendChild(stepsList);
   } else {
-    fixRow.appendChild(document.createTextNode(rec.fix));
+    fixRow.appendChild(wrapJargonText(rec.fix));
   }
   item.appendChild(fixRow);
 

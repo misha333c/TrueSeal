@@ -83,7 +83,7 @@ describe('buildScoreAndAdvice — DKIM', () => {
     expect(score).toBe(15);
     const rec = recommendations.find(r => r.issue.includes('below the 1024-bit floor'));
     expect(rec).toBeDefined();
-    expect(rec.fix).toContain('Rotate to a 2048-bit key');
+    expect(rec.fix).toContain('Generate a new 2048-bit DKIM key');
   });
 
   test('found with RSA bits between 1024 and 2047 awards full 30 points and suggests upgrading to 2048', () => {
@@ -91,7 +91,7 @@ describe('buildScoreAndAdvice — DKIM', () => {
     expect(score).toBe(30);
     const rec = recommendations.find(r => r.issue.includes('1024-bit RSA'));
     expect(rec).toBeDefined();
-    expect(rec.fix).toContain('Worth upgrading to a 2048-bit key');
+    expect(rec.fix).toContain('generate a new 2048-bit key');
   });
 
   test('found with a parseError keyStrength awards partial (15) points and flags it as unparseable, not weak', () => {

@@ -1068,6 +1068,65 @@ body::before {
   color: var(--ink);
 }
 
+/* Jargon term tooltips: a dotted-underlined inline trigger (kept in the
+   normal ink color, not gold/italic, so it doesn't get confused with the
+   links and technical-aside text that already use those) that reveals a
+   small parchment popover. The popover lives in the DOM (not ::after
+   content) so aria-describedby actually exposes it to screen readers, and
+   it's position: fixed + repositioned in script.js so it can't get clipped
+   by a card's edges or the page's overflow-x guard on narrow viewports. */
+.jargon-term {
+  background-color: rgba(166, 129, 60, 0.12);
+  border-bottom: 1px dotted var(--ink);
+  border-radius: 3px;
+  padding: 0 3px;
+  color: var(--ink);
+  font-style: normal;
+  font-weight: inherit;
+  cursor: help;
+  transition: background-color 0.12s ease, border-bottom-color 0.12s ease;
+}
+
+.jargon-term:hover,
+.jargon-term:focus-visible,
+.jargon-term.is-open {
+  background-color: rgba(166, 129, 60, 0.24);
+  border-bottom-color: var(--gold);
+  outline: none;
+}
+
+.jargon-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 8px 10px;
+  background: var(--card-bg);
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  font-size: 12px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.45;
+  color: var(--ink);
+  text-align: left;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.jargon-tooltip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jargon-tooltip {
+    transition: none;
+  }
+}
+
 .extras-section {
   border-top: 1px solid var(--border);
   margin-top: 20px;
