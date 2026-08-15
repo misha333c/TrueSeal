@@ -2236,6 +2236,22 @@ body::before {
   margin: 0 0 32px;
 }
 
+/* The narrow-screens media query above (line 359) already sets
+   align-items: center here for the stacked column layout, but this
+   later same-specificity .hero-steps rule's align-items: flex-start
+   wins the cascade at every width (CSS resolves ties by source order,
+   media-query-or-not doesn't change specificity) — so the column layout
+   was silently left-aligning items instead of centering them, and since
+   each item shrink-wraps to its own label's width, their circles landed
+   on different vertical lines instead of a shared center. Re-assert
+   center here, after the conflicting declaration, so it actually wins
+   at the widths where the column layout is active. */
+@media (max-width: 600px) {
+  .hero-steps {
+    align-items: center;
+  }
+}
+
 .hero-step {
   display: flex;
   flex-direction: column;
@@ -2259,6 +2275,13 @@ body::before {
   font-family: var(--font-serif);
   font-size: 24px;
   font-weight: 600;
+  /* Fraunces' automatic optical sizing (font-optical-sizing: auto, the
+     default) derives 'opsz' from the 24px font-size, landing in its low
+     range — where the variable font's numerals get an intentionally
+     "wonky", slanted look. That's fine at display headline sizes, but
+     reads as a rendering bug on a lone digit in a circle, so pin 'opsz'
+     to a higher, more upright cut regardless of font-size. */
+  font-variation-settings: 'opsz' 60;
 }
 
 .hero-step-label {

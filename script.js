@@ -798,14 +798,31 @@ function createJargonSpan(term, tooltipText) {
   trigger.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      showJargonTooltip(trigger);
+      if (trigger.classList.contains('is-open')) {
+        hideActiveJargonTooltip();
+      } else {
+        showJargonTooltip(trigger);
+      }
     }
   });
+  // pointerdown fires before focus/click, so it's the only reliable place
+  // to record whether the tooltip was already open going into this tap —
+  // by the time click runs, the focus handler above has already opened it,
+  // making classList.contains('is-open') useless for telling "was open
+  // before this tap" apart from "just opened by this tap".
+  trigger.addEventListener('pointerdown', () => {
+    trigger.dataset.wasOpen = trigger.classList.contains('is-open') ? '1' : '';
+  });
   // stopPropagation so this click doesn't immediately bubble into the
-  // document-level listener above and close the tooltip it just opened.
+  // document-level listener above, which would otherwise close the
+  // tooltip this same tap either just opened or is toggling closed.
   trigger.addEventListener('click', (e) => {
     e.stopPropagation();
-    showJargonTooltip(trigger);
+    if (trigger.dataset.wasOpen === '1') {
+      hideActiveJargonTooltip();
+    } else {
+      showJargonTooltip(trigger);
+    }
   });
 
   return trigger;
