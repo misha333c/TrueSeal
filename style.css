@@ -2356,3 +2356,263 @@ body::before {
   color: var(--seal);
   border-color: var(--seal);
 }
+
+/* Shareable report page (/report/:domain) — "What this means" bullets and
+   the "Want this fixed for you?" lead form. Widths match .result (820px)
+   so both sit flush with the check results above them. */
+
+/* .result-header (the domain heading + star/favourite button that
+   createResultHeader() renders above the score ring) is redundant here —
+   the page's own header already names the domain, and starring belongs
+   to the main checker, not an outreach report. Scoped to the
+   data-report-domain attribute report.html's <body> carries, so this
+   doesn't touch index.html, which renders the exact same markup. */
+[data-report-domain] .result-header {
+  display: none;
+}
+
+.report-meaning,
+.report-lead {
+  position: relative;
+  z-index: 1;
+  width: 820px;
+  max-width: 100%;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.report-meaning h2,
+.report-lead h2 {
+  margin: 0 0 var(--space-sm);
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.meaning-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.meaning-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  background: var(--card-bg-subtle);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.meaning-item.fail {
+  border-left-color: var(--red);
+}
+
+.meaning-item.warn {
+  border-left-color: var(--amber);
+}
+
+.meaning-item.good {
+  border-left-color: var(--green);
+}
+
+.meaning-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 1px;
+}
+
+.meaning-item.fail .meaning-icon {
+  background: rgba(248, 113, 113, 0.15);
+  color: var(--red);
+}
+
+.meaning-item.warn .meaning-icon {
+  background: rgba(251, 191, 36, 0.18);
+  color: var(--amber);
+}
+
+.meaning-item.good .meaning-icon {
+  background: rgba(74, 222, 128, 0.15);
+  color: var(--green);
+}
+
+.meaning-confirm-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 2px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.meaning-confirm-link:hover {
+  color: var(--accent-hover);
+}
+
+.report-lead-card {
+  background: var(--card-bg);
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  padding: var(--space-lg);
+}
+
+.report-lead-sub {
+  margin: 0 0 var(--space-md);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.lead-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.lead-field input,
+.lead-field textarea {
+  padding: 8px 10px;
+  font-size: 15px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-body);
+  resize: vertical;
+}
+
+.lead-field input:focus,
+.lead-field textarea:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+
+.lead-optional {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+/* Off-screen rather than display:none/hidden — a screen reader or form-
+   filling bot that ignores CSS entirely still "sees" an empty, unlabeled-
+   as-required field and is more likely to try filling it, which is the
+   point: a human never encounters this, so a filled value is a strong
+   spam signal. */
+.lead-honeypot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lead-submit {
+  padding: 10px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  background: var(--seal);
+  color: white;
+  cursor: pointer;
+}
+
+.lead-submit:hover {
+  background: var(--seal-hover);
+}
+
+.lead-submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.lead-form-error,
+.lead-form-success {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.lead-form-error {
+  background: rgba(122, 39, 49, 0.07);
+  border: 1px solid rgba(122, 39, 49, 0.2);
+  border-left: 3px solid var(--seal);
+  color: var(--ink);
+}
+
+.lead-form-success {
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.3);
+  border-left: 3px solid var(--green);
+  color: var(--ink);
+}
+
+.lead-form-error[hidden],
+.lead-form-success[hidden] {
+  display: none;
+}
+
+.report-recommendations {
+  position: relative;
+  z-index: 1;
+  width: 820px;
+  max-width: 100%;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.recommendations-toggle summary {
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.recommendations-toggle summary::-webkit-details-marker {
+  display: none;
+}
+
+.recommendations-toggle summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 12px;
+  transition: transform 0.15s ease;
+}
+
+.recommendations-toggle[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.recommendations-toggle summary:hover {
+  color: var(--gold-hover);
+}
+
+#recommendations-container {
+  margin-top: 14px;
+}

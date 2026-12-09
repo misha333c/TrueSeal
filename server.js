@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -30,6 +32,11 @@ app.use(helmet({
   }
 }));
 
+// Only /lead needs a parsed request body (everything else is GET with
+// query params) — capped well above any real submission so a bogus
+// Content-Length can't be used to make the server buffer a huge payload.
+app.use(express.json({ limit: '10kb' }));
+
 // Serve index.html, style.css, script.js from this same folder
 app.use(express.static(__dirname));
 
@@ -43,6 +50,64 @@ app.get('/config', (req, res) => {
     supabaseUrl: process.env.SUPABASE_URL || '',
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY || ''
   });
+});
+
+// Loaded once at startup rather than re-read from disk on every request —
+// it's a static shell with two tokens swapped in per request (see below),
+// not a template that changes at runtime.
+const reportTemplate = fs.readFileSync(path.join(__dirname, 'report.html'), 'utf8');
+
+// A minimal, standalone error page for a /report/:domain link that doesn't
+// actually resolve to a usable domain — intentionally not built from
+// reportTemplate, since that template embeds the (unvalidated-at-this-point)
+// domain into a <script> tag, an HTML attribute, and page text, and this is
+// exactly the path taken by input that failed validation.
+function reportErrorPage() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex">
+<title>Report not found — TrueSeal</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="home">
+<main class="hero" id="top">
+<div class="hero-copy">
+<h1 class="hero-headline">We couldn't make sense of that domain</h1>
+<p class="hero-subhead">Check the link for typos, or run a check yourself on the <a href="/index.html#top">main checker</a>.</p>
+</div>
+</main>
+</body>
+</html>`;
+}
+
+// Serves the shareable outreach report shell for a specific domain. The
+// actual SPF/DKIM/DMARC check still runs client-side against /check (same
+// route, same rate limit, same normalization/validation) once the page
+// loads — this route's only job is to get a validated domain safely into
+// the page (title, header, the lead form's prefilled store URL, and a
+// small inline <script> variable) without needing a templating engine.
+//
+// Domain format is validated here, up front, specifically so that only a
+// value from DOMAIN_REGEX's safe charset (letters, digits, hyphens, dots)
+// ever gets substituted into the HTML/JS/attribute contexts below — that
+// charset can't break out of any of them, which is what makes a plain
+// string replace safe here without a proper escaping/templating layer.
+app.get('/report/:domain', (req, res) => {
+  const rawDomain = (req.params.domain || '').trim().toLowerCase();
+  const domain = lib.toAsciiDomain(lib.normalizeDomainInput(rawDomain));
+
+  if (!domain || domain.length > 253 || !lib.isValidDomainFormat(domain)) {
+    return res.status(400).type('html').send(reportErrorPage());
+  }
+
+  const reportDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const html = reportTemplate
+    .split('__REPORT_DOMAIN__').join(domain)
+    .split('__REPORT_DATE__').join(reportDate);
+
+  res.type('html').send(html);
 });
 
 // Each /check request can trigger multiple real DNS lookups (SPF recursion,
@@ -223,6 +288,106 @@ app.get('/check', checkLimiter, asyncHandler(async (req, res) => {
   };
   checkCache.set(cacheKey, { result, timestamp: Date.now() });
   res.json({ ...result, cached: false });
+}));
+
+// Lead submissions from a /report/:domain page are a human filling out a
+// form, not DNS traffic, so this gets its own, much tighter limiter than
+// /check's — generous enough for someone double-submitting after a typo,
+// not enough to be useful for spamming the leads table.
+const leadLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "You've submitted too many requests. Please wait a bit and try again." }
+});
+
+// Deliberately a loose "does this look like an email" check, not a strict
+// RFC 5322 parser — this only needs to catch obvious typos/garbage before
+// it reaches the leads table, not to be the source of truth on validity
+// (that's what actually emailing the address would confirm).
+const LEAD_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const LEAD_MAX_LENGTHS = { name: 200, email: 254, storeUrl: 253, message: 2000, domain: 253 };
+
+// Inserts one row via Supabase's REST API (PostgREST) directly, with
+// fetch, the same way the DNSSEC check in lib.js talks to an external
+// HTTP API — rather than pulling in the supabase-js SDK server-side, which
+// this app otherwise only ever uses from the browser. The anon key is the
+// same one /config hands to the frontend; it's safe to use here because
+// the table's RLS policy (see supabase/leads.sql) allows it to do nothing
+// but insert.
+async function insertLead({ name, email, storeUrl, message, domain }) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) {
+    throw new Error('Supabase is not configured (missing SUPABASE_URL/SUPABASE_ANON_KEY).');
+  }
+
+  const response = await fetch(`${supabaseUrl}/rest/v1/leads`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      // No row data needed back — this also sidesteps the insert otherwise
+      // needing a SELECT-after-insert, which the anon role's RLS policy
+      // (insert-only) doesn't grant it anyway.
+      Prefer: 'return=minimal'
+    },
+    body: JSON.stringify([{ name, email, store_url: storeUrl, message: message || null, domain }]),
+    signal: AbortSignal.timeout(8000)
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Supabase insert failed (${response.status}): ${detail}`);
+  }
+}
+
+app.post('/lead', leadLimiter, asyncHandler(async (req, res) => {
+  const body = req.body || {};
+
+  // Honeypot: a real visitor never sees or fills this field (see the
+  // .lead-honeypot CSS on report.html). Checked before anything else, and
+  // rejected without ever reaching Supabase — this isn't a validation
+  // error for a human to fix, so it gets a flat rejection rather than a
+  // field-specific message.
+  const honeypot = String(body.company || '').trim();
+  if (honeypot) {
+    return res.status(400).json({ error: 'Invalid submission.' });
+  }
+
+  const name = String(body.name || '').trim();
+  const email = String(body.email || '').trim();
+  const storeUrl = String(body.store_url || '').trim();
+  const message = String(body.message || '').trim();
+  const domain = String(body.domain || '').trim();
+
+  if (!name || name.length > LEAD_MAX_LENGTHS.name) {
+    return res.status(400).json({ error: 'Please enter your name.' });
+  }
+  if (!email || email.length > LEAD_MAX_LENGTHS.email || !LEAD_EMAIL_REGEX.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  if (!storeUrl || storeUrl.length > LEAD_MAX_LENGTHS.storeUrl) {
+    return res.status(400).json({ error: 'Please enter your store URL.' });
+  }
+  if (message.length > LEAD_MAX_LENGTHS.message) {
+    return res.status(400).json({ error: 'Message is too long.' });
+  }
+  if (!domain || domain.length > LEAD_MAX_LENGTHS.domain) {
+    return res.status(400).json({ error: 'Missing or invalid domain.' });
+  }
+
+  try {
+    await insertLead({ name, email, storeUrl, message, domain });
+  } catch (err) {
+    console.error(err);
+    return res.status(502).json({ error: "We couldn't save your request. Please try again in a moment." });
+  }
+
+  res.status(201).json({ success: true });
 }));
 
 // Global error handler — must be the last app.use() call (Express

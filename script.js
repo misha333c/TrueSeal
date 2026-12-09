@@ -245,6 +245,13 @@ async function runCheck(domainArg, selectorArg) {
 
     renderResult(data, customSelector);
     handlePostCheck(data);
+
+    // Lets other pages that embed this same script (e.g. the shareable
+    // /report/:domain page) react to a finished check — building their own
+    // content from the real findings — without duplicating the fetch/render
+    // logic above. No listeners exist on index.html itself, so this is a
+    // no-op there.
+    document.dispatchEvent(new CustomEvent('trueseal:check-complete', { detail: data }));
   } catch (err) {
     showMessage("Couldn't connect to the checker. Check your connection and try again.", true);
   } finally {
@@ -584,7 +591,7 @@ function dkimCheckItem(dkim, customSelector) {
     : "This usually just means your provider uses a custom setup name we can't guess automatically — not " +
     'that anything\'s broken.';
 
-  const item = createCheckItem('fail', 'DKIM', detail, null, null, note);
+  const item = createCheckItem('warn', 'DKIM', detail, null, null, note);
 
   const cta = document.createElement('button');
   cta.type = 'button';

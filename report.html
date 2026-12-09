@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Shareable outreach links to a specific domain's report shouldn't show
+       up in search results — only the main checker (index.html) should. -->
+  <meta name="robots" content="noindex">
+  <title>Email security report for __REPORT_DOMAIN__ — TrueSeal</title>
+  <meta name="description" content="A plain-English email security report for __REPORT_DOMAIN__: SPF, DKIM, and DMARC, checked live.">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body class="home" data-report-domain="__REPORT_DOMAIN__">
+
+  <header class="site-header">
+    <nav class="site-nav">
+      <a href="/index.html#top" class="site-wordmark">
+        <img src="/assets/trueseal-icon.png" alt="" class="site-logo-icon">
+        TrueSeal
+      </a>
+      <ul class="site-nav-links">
+        <li><a href="/index.html#top">Checker</a></li>
+        <li><a href="/what-we-do.html">What We Do</a></li>
+        <li><a href="/glossary.html">Key Terms</a></li>
+        <li><a href="/about.html">About</a></li>
+      </ul>
+      <div class="site-nav-auth">
+        <a href="#" class="nav-login">Log in</a>
+        <a href="#" class="nav-signup">Sign up</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="hero" id="top">
+    <div class="hero-copy">
+      <p class="hero-eyebrow">Email security report</p>
+      <h1 class="hero-headline">Email security report for <span class="hero-accent">__REPORT_DOMAIN__</span></h1>
+      <p class="hero-subhead">Generated on __REPORT_DATE__. Every check below pulls live DNS records.</p>
+    </div>
+
+    <!-- Needed only so script.js's existing checker code has the DOM nodes
+         it expects to bind to (#domain-input, #check-button) — the domain
+         here is fixed from the URL, so there's nothing for a visitor to
+         type, and this row is never shown. -->
+    <div class="hero-product-frame" hidden>
+      <div class="container">
+        <h1>Email Domain Checker</h1>
+        <div class="input-row">
+          <input type="text" id="domain-input" placeholder="example.com">
+          <button id="check-button">Check</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="result" class="result"></div>
+
+    <!-- DKIM selector confirm flow. Hidden until report.js reveals it,
+         which only happens when the DKIM card above comes back "not
+         found" — clicking that card's own "Confirm it now" button scrolls
+         here (and opens it, though it's already open by default). -->
+    <div class="hero-product-frame" id="dkim-confirm-frame" hidden>
+      <div class="container">
+        <details class="selector-toggle" open>
+          <summary>Know your DKIM selector?</summary>
+          <div class="selector-toggle-content">
+            <input type="text" id="selector-input" placeholder="e.g. selector1, google, mandrill">
+
+            <div class="selector-discover">
+              <p class="selector-discover-hint" id="selector-discover-hint">
+                Send a blank email from your business's email address (the one that ends in @ your domain)
+                — for example, if you're checking acc.com, send it from hello@acc.com.
+              </p>
+              <div class="selector-discover-row">
+                <code id="selector-discover-address">Generating address&hellip;</code>
+                <button type="button" id="selector-discover-copy">Copy</button>
+              </div>
+              <span class="discover-spinner" aria-hidden="true"></span>
+              <p class="selector-discover-status" id="selector-discover-status"></p>
+            </div>
+          </div>
+        </details>
+        <p class="selector-toggle-caption">Only needed if you want to double-check.</p>
+      </div>
+    </div>
+
+    <section class="report-meaning" id="report-meaning" hidden>
+      <h2>What this means for your store</h2>
+      <ul class="meaning-list" id="meaning-list"></ul>
+    </section>
+
+    <section class="report-lead">
+      <div class="report-lead-card">
+        <h2>Want this fixed for you?</h2>
+        <p class="report-lead-sub">Tell us a bit about your store and we'll take it from here — no DNS knowledge required on your end.</p>
+
+        <p class="lead-form-error" id="lead-error" hidden></p>
+        <p class="lead-form-success" id="lead-success" hidden>Thanks — we've got your request and will be in touch shortly.</p>
+
+        <form id="lead-form" novalidate>
+          <label class="lead-field">
+            <span>Name</span>
+            <input type="text" id="lead-name" name="name" autocomplete="name" required>
+          </label>
+          <label class="lead-field">
+            <span>Email</span>
+            <input type="email" id="lead-email" name="email" autocomplete="email" required>
+          </label>
+          <label class="lead-field">
+            <span>Store URL</span>
+            <input type="text" id="lead-store-url" name="store_url" autocomplete="url" value="__REPORT_DOMAIN__" required>
+          </label>
+          <label class="lead-field">
+            <span>Message <span class="lead-optional">(optional)</span></span>
+            <textarea id="lead-message" name="message" rows="3" placeholder="Anything else we should know?"></textarea>
+          </label>
+
+          <!-- Honeypot: invisible to a real visitor (see .lead-honeypot),
+               never sent a value by them. Any value here is treated as a
+               bot submission and rejected server-side. -->
+          <div class="lead-honeypot" aria-hidden="true">
+            <label>Company
+              <input type="text" id="lead-company" name="company" tabindex="-1" autocomplete="off">
+            </label>
+          </div>
+
+          <input type="hidden" id="lead-domain" name="domain" value="__REPORT_DOMAIN__">
+
+          <button type="submit" class="lead-submit" id="lead-submit">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- The full technical recommendations list is still generated by the
+         same shared code as the main checker — report.js just relocates
+         that output here, collapsed, instead of leaving it immediately
+         under the check cards. -->
+    <section class="report-recommendations">
+      <details class="recommendations-toggle">
+        <summary>How to fix it yourself (technical)</summary>
+        <div id="recommendations-container"></div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-main">
+      <div class="footer-brand">
+        <a href="/index.html#top" class="footer-logo">
+          <img src="/assets/trueseal-icon.png" alt="" class="footer-logo-icon">
+          <span>TrueSeal</span>
+        </a>
+        <p class="footer-tagline">Email authentication, demystified.</p>
+      </div>
+
+      <ul class="footer-links">
+        <li><a href="/index.html#top">Checker</a></li>
+        <li><a href="/what-we-do.html">What We Do</a></li>
+        <li><a href="/glossary.html">Key Terms</a></li>
+        <li><a href="/about.html">About</a></li>
+      </ul>
+
+      <div class="footer-social">
+        <a href="https://github.com/misha333c/TrueSeal" target="_blank" rel="noopener" class="icon-btn" aria-label="GitHub repository">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+          </svg>
+        </a>
+        <a href="mailto:hello@mail.trueseal.help" class="icon-btn" aria-label="Email">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2"/>
+            <path d="m3 7 9 6 9-6"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+
+    <div class="footer-legal">
+      <a href="/privacy.html">Privacy Policy</a>
+      <a href="/terms.html">Terms of Service</a>
+    </div>
+
+    <p class="footer-copyright">&copy; 2026 TrueSeal</p>
+  </footer>
+
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script src="/auth.js"></script>
+  <script src="/history.js"></script>
+  <script src="/script.js"></script>
+  <script src="/report-findings.js"></script>
+  <script src="/report.js"></script>
+</body>
+
+</html>
