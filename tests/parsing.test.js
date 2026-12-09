@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { parseRecordTags, isValidDomainFormat, getDkimKeyStrength, toAsciiDomain } = require('../lib');
+const { parseRecordTags, isValidDomainFormat, getDkimKeyStrength, toAsciiDomain, normalizeDomainInput } = require('../lib');
 
 describe('parseRecordTags', () => {
   test('parses a semicolon-delimited DMARC-style record', () => {
@@ -90,6 +90,74 @@ describe('isValidDomainFormat', () => {
 
   test('an already-punycode IDN domain is valid', () => {
     expect(isValidDomainFormat('xn--mnchen-3ya.de')).toBe(true);
+  });
+});
+
+describe('normalizeDomainInput', () => {
+  test.each([
+    ['https://apple.com/'],
+    ['http://apple.com'],
+    ['https://www.apple.com/iphone/compare?x=1#top'],
+    ['www.apple.com'],
+    ['   APPLE.COM   '],
+    ['apple.com:443'],
+    ['hello@apple.com'],
+    ['apple.com.']
+  ])('%j normalizes to "apple.com"', (input) => {
+    expect(normalizeDomainInput(input)).toBe('apple.com');
+  });
+
+  test('a bare domain passes through unchanged', () => {
+    expect(normalizeDomainInput('apple.com')).toBe('apple.com');
+  });
+
+  // Records can be published at any level, so checking a subdomain on its
+  // own is a real use case — "www." is the only one that gets stripped.
+  test('a non-www subdomain is kept', () => {
+    expect(normalizeDomainInput('mail.trueseal.help')).toBe('mail.trueseal.help');
+  });
+
+  test('a non-www subdomain is kept when wrapped in a full URL', () => {
+    expect(normalizeDomainInput('https://mail.trueseal.help/inbox')).toBe('mail.trueseal.help');
+  });
+
+  test('"www." is not stripped when it would leave a bare label', () => {
+    expect(normalizeDomainInput('www.com')).toBe('www.com');
+  });
+
+  test('a URL with userinfo keeps only the host', () => {
+    expect(normalizeDomainInput('https://user:pw@apple.com/path')).toBe('apple.com');
+  });
+
+  test('a port is stripped alongside a path', () => {
+    expect(normalizeDomainInput('http://example.com:8080/a/b')).toBe('example.com');
+  });
+
+  // Garbage must survive normalization and fall through to the normal
+  // format validation, rather than throwing on the way there.
+  test.each([
+    ['not a domain', 'not a domain'],
+    ['!!!', '!!!'],
+    ['https://', ''],
+    ['', ''],
+    [null, ''],
+    [undefined, '']
+  ])('%j normalizes to %j without throwing', (input, expected) => {
+    expect(() => normalizeDomainInput(input)).not.toThrow();
+    expect(normalizeDomainInput(input)).toBe(expected);
+  });
+
+  test.each([
+    ['not a domain'],
+    ['!!!'],
+    ['https://'],
+    ['no-dot']
+  ])('%j still fails isValidDomainFormat after normalization', (input) => {
+    expect(isValidDomainFormat(toAsciiDomain(normalizeDomainInput(input)))).toBe(false);
+  });
+
+  test('normalization composes with IDN conversion', () => {
+    expect(toAsciiDomain(normalizeDomainInput('https://www.münchen.de/weg'))).toBe('xn--mnchen-3ya.de');
   });
 });
 

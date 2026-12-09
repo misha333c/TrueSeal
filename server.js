@@ -123,6 +123,13 @@ app.get('/check', checkLimiter, asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'Please provide a domain.' });
   }
 
+  // Strips the wrapping off a pasted URL or email address ("https://www.
+  // apple.com/iphone?x=1" / "hello@apple.com" -> "apple.com") before any
+  // validation, so this applies to the ?domain= auto-check and direct API
+  // calls too, not just what the frontend sends. Input that can't be
+  // salvaged is left alone and still fails validation below.
+  const normalizedDomain = lib.normalizeDomainInput(rawDomain);
+
   // Converts internationalized domains (e.g. "münchen.de") to their ASCII/
   // punycode form (e.g. "xn--mnchen-3ya.de") so IDN input validates and
   // resolves correctly, since DOMAIN_REGEX and DNS itself both only
@@ -130,7 +137,7 @@ app.get('/check', checkLimiter, asyncHandler(async (req, res) => {
   // in punycode form) passes through unchanged; disallowed input becomes ''
   // here, which correctly falls through to the "Invalid domain format"
   // error below.
-  const domain = lib.toAsciiDomain(rawDomain);
+  const domain = lib.toAsciiDomain(normalizedDomain);
 
   // Selectors are case-sensitive in some setups, so this isn't lowercased
   // like the domain. It gets interpolated straight into a DNS query name,

@@ -9,7 +9,8 @@ const { domainToASCII } = require('url');
 // "definitely no DKIM".
 const COMMON_DKIM_SELECTORS = [
   'google', 'default', 'selector1', 'selector2', 'k1', 'mail', 'dkim', 's1',
-  's2', 'k2', 'k3', 'dkim1', 'dkim2', 'mandrill', 'zoho', 'pm', 'mailgun', 'smtp'
+  's2', 'k2', 'k3', 'dkim1', 'dkim2', 'mandrill', 'zoho', 'pm', 'mailgun', 'smtp',
+  'kl', 'kl1', 'kl2', 'km1', 'km2', 'km3', 'km4', 'kt1', 'kt2', 'ks1', 'ks2'
 ];
 
 // Requires at least one dot (a label + TLD), each label 1-63 chars, no
@@ -18,6 +19,48 @@ const DOMAIN_REGEX = /^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)(\.(?!-)[a-zA-Z0-9-]{1,63}(?
 
 function isValidDomainFormat(domain) {
   return domain.length <= 253 && DOMAIN_REGEX.test(domain);
+}
+
+// Reduces the messy things people actually paste into the domain field — a
+// full URL copied from the address bar, an email address, a hostname with a
+// port — down to the bare hostname the rest of the pipeline expects. This
+// deliberately only trims the wrapping around a hostname and never tries to
+// decide whether what's left is a real domain: anything unsalvageable falls
+// through as-is (or as '') to the normal "Invalid domain format" error.
+//
+// "www." is the one subdomain stripped, since it's noise in a pasted URL.
+// Every other subdomain is kept — checking mail.example.com separately from
+// example.com is a real use case, as records can be published at any level.
+function normalizeDomainInput(input) {
+  if (typeof input !== 'string') return '';
+
+  let value = input.trim().toLowerCase();
+
+  // Protocol, if any ("https://", "mailto:", etc.).
+  value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
+
+  // An "@" means this is an email address (or a URL with userinfo) — the
+  // host is whatever follows the last one.
+  const atIndex = value.lastIndexOf('@');
+  if (atIndex !== -1) value = value.slice(atIndex + 1);
+
+  // Path, query string, and fragment all start at the first of these.
+  value = value.split(/[/?#]/)[0];
+
+  // Port. The scheme's "//" is already gone, so any remaining colon
+  // introduces one.
+  value = value.split(':')[0];
+
+  // The trailing dot of a fully-qualified name ("apple.com.").
+  value = value.replace(/\.+$/, '');
+
+  // Only strip "www." when something domain-shaped is left behind, so the
+  // real domain "www.com" isn't reduced to the bare label "com".
+  if (value.startsWith('www.') && value.slice(4).includes('.')) {
+    value = value.slice(4);
+  }
+
+  return value;
 }
 
 // Converts an internationalized domain (e.g. "münchen.de") to its ASCII/
@@ -265,6 +308,14 @@ async function checkDmarc(domain) {
 // has no DKIM1 record at all (including DNS errors — the selector just
 // doesn't exist), otherwise an object describing what was found, revoked
 // or not.
+//
+// Works just as well when the selector name is a CNAME rather than a TXT
+// record directly (e.g. Klaviyo, which points
+// "<selector>._domainkey.<domain>" at its own hosted TXT record) — CNAME
+// chasing happens in the recursive resolver, which returns the aliased
+// name's TXT record as the answer to the original query. dns.resolveTxt
+// only has to read that answer; it doesn't need to resolve the CNAME
+// itself.
 async function checkDkimSelector(domain, selector) {
   try {
     const records = await dns.resolveTxt(`${selector}._domainkey.${domain}`);
@@ -300,8 +351,15 @@ async function checkDkim(domain, customSelector) {
 
   const selectors = customSelector ? [customSelector, ...COMMON_DKIM_SELECTORS] : COMMON_DKIM_SELECTORS;
 
-  for (const selector of selectors) {
-    const result = await checkDkimSelector(domain, selector);
+  // Probed in parallel rather than one-by-one — with this many selectors,
+  // awaiting each lookup in turn would make a single DKIM check noticeably
+  // slow. Priority is unchanged: results are walked afterward in the same
+  // order the old sequential loop checked them in, so a custom selector
+  // (first in `selectors`) still wins over a common one, and among the
+  // common selectors the first found/revoked in list order still wins.
+  const results = await Promise.all(selectors.map(selector => checkDkimSelector(domain, selector)));
+
+  for (const result of results) {
     if (!result) continue;
 
     if (result.revoked) {
@@ -656,6 +714,7 @@ function buildScoreAndAdvice(spf, dkim, dmarc) {
 
 module.exports = {
   isValidDomainFormat,
+  normalizeDomainInput,
   toAsciiDomain,
   parseRecordTags,
   findRootDomain,

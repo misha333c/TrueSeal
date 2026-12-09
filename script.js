@@ -233,6 +233,11 @@ async function runCheck(domainArg, selectorArg) {
       return;
     }
 
+    // The server normalizes messy input (a pasted URL, an email address) down
+    // to a bare domain, so show what it actually checked rather than leaving
+    // the user's "https://www.apple.com/iphone" sitting in the field.
+    if (data.domain) input.value = data.domain;
+
     if (data.type === 'nonexistent') {
       showNotice('nonexistent', "This domain doesn't appear to exist. Check the spelling.");
       return;

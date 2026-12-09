@@ -191,7 +191,7 @@ describe('checkDkim', () => {
     expect(result.status).toBe('not_found');
   });
 
-  test('a custom selector that resolves is tried first and short-circuits common-selector probing', async () => {
+  test('a custom selector that resolves wins over every common selector', async () => {
     const base64 = realRsaKeyBase64(2048);
     dns.resolveTxt.mockImplementation(async (name) => {
       if (name === 'custom1._domainkey.custom.com') {
@@ -203,7 +203,137 @@ describe('checkDkim', () => {
     const result = await lib.checkDkim('custom.com', 'custom1');
     expect(result.found).toBe(true);
     expect(result.selector).toBe('custom1');
-    expect(dns.resolveTxt).toHaveBeenCalledTimes(1);
+  });
+
+  // All selectors are probed in parallel now (not one-by-one), so there's
+  // no network-call-count signal left to prove priority with — instead,
+  // this makes multiple selectors resolve at once and checks that the
+  // *result* priority rules still hold.
+  describe('parallel probing', () => {
+    test('probes every selector concurrently rather than one at a time', async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      dns.resolveTxt.mockImplementation(async (name) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        // Yield to let the other concurrent calls start before resolving,
+        // so this only passes if they were actually fired in parallel.
+        await new Promise(resolve => setImmediate(resolve));
+        inFlight--;
+        throw notFoundError();
+      });
+
+      await lib.checkDkim('concurrency-test.com');
+      expect(maxInFlight).toBeGreaterThan(1);
+    });
+
+    test('a found custom selector wins even when a common selector also resolves', async () => {
+      const base64 = realRsaKeyBase64(2048);
+      dns.resolveTxt.mockImplementation(async (name) => {
+        if (name === 'custom1._domainkey.priority-test.com') {
+          return [[`v=DKIM1; k=rsa; p=${base64}`]];
+        }
+        // "google" is checked after the custom selector and would also be
+        // a valid match — the custom selector must still win.
+        if (name === 'google._domainkey.priority-test.com') {
+          return [['v=DKIM1; k=rsa; p=unusedkeyvalue']];
+        }
+        throw notFoundError();
+      });
+
+      const result = await lib.checkDkim('priority-test.com', 'custom1');
+      expect(result.found).toBe(true);
+      expect(result.selector).toBe('custom1');
+    });
+
+    test('when no custom selector matches, the first common selector in list order still wins among several matches', async () => {
+      const base64 = realRsaKeyBase64(2048);
+      dns.resolveTxt.mockImplementation(async (name) => {
+        // "google" and "mail" both resolve; "google" comes first in
+        // COMMON_DKIM_SELECTORS, so it should be the one reported.
+        if (name === 'google._domainkey.multi-match.com') {
+          return [[`v=DKIM1; k=rsa; p=${base64}`]];
+        }
+        if (name === 'mail._domainkey.multi-match.com') {
+          return [['v=DKIM1; k=rsa; p=anotherkeyvalue']];
+        }
+        throw notFoundError();
+      });
+
+      const result = await lib.checkDkim('multi-match.com');
+      expect(result.found).toBe(true);
+      expect(result.selector).toBe('google');
+    });
+  });
+
+  describe('Klaviyo selectors', () => {
+    test.each([
+      'kl', 'kl1', 'kl2', 'km1', 'km2', 'km3', 'km4', 'kt1', 'kt2', 'ks1', 'ks2'
+    ])('%s is probed as a common selector', async (selector) => {
+      dns.resolveTxt.mockRejectedValue(notFoundError());
+
+      await lib.checkDkim('klaviyo-selectors-test.com');
+      expect(dns.resolveTxt).toHaveBeenCalledWith(
+        `${selector}._domainkey.klaviyo-selectors-test.com`
+      );
+    });
+
+    test('a Klaviyo selector with a real record is found', async () => {
+      const base64 = realRsaKeyBase64(2048);
+      dns.resolveTxt.mockImplementation(async (name) => {
+        if (name === 'km1._domainkey.klaviyo-customer.com') {
+          return [[`v=DKIM1; k=rsa; p=${base64}`]];
+        }
+        throw notFoundError();
+      });
+
+      const result = await lib.checkDkim('klaviyo-customer.com');
+      expect(result.found).toBe(true);
+      expect(result.selector).toBe('km1');
+      expect(result.keyStrength).toEqual({ type: 'rsa', bits: 2048 });
+    });
+  });
+
+  describe('CNAME-based DKIM records', () => {
+    // Klaviyo (and similar ESPs) publish the DKIM selector as a CNAME
+    // pointing at their own hosted TXT record, e.g.
+    //   kl1._domainkey.store.com.  CNAME  7si4z2k...dkim2.klaviyomail.com.
+    //   7si4z2k...dkim2.klaviyomail.com.  TXT  "v=DKIM1; k=rsa; p=..."
+    // CNAME chasing happens in the recursive resolver, not in application
+    // code — a TXT query for the aliased name comes back with the final
+    // record already resolved, which is exactly what this mock returns.
+    // This confirms checkDkimSelector correctly parses that record rather
+    // than needing (or breaking on) any CNAME-specific handling.
+    test('a selector that is a CNAME to a hosted TXT record is detected and parsed', async () => {
+      const base64 = realRsaKeyBase64(2048);
+      dns.resolveTxt.mockImplementation(async (name) => {
+        if (name === 'kl2._domainkey.klaviyo-cname-test.com') {
+          return [[`v=DKIM1; k=rsa; p=${base64}`]];
+        }
+        throw notFoundError();
+      });
+
+      const result = await lib.checkDkim('klaviyo-cname-test.com');
+      expect(result.found).toBe(true);
+      expect(result.status).toBe('found');
+      expect(result.selector).toBe('kl2');
+      expect(result.keyStrength).toEqual({ type: 'rsa', bits: 2048 });
+    });
+
+    test('a custom selector that is a CNAME to a hosted TXT record is detected directly', async () => {
+      const base64 = realRsaKeyBase64(2048);
+      dns.resolveTxt.mockImplementation(async (name) => {
+        if (name === 'storecustomdkim1._domainkey.cname-custom-test.com') {
+          return [[`v=DKIM1; k=rsa; p=${base64}`]];
+        }
+        throw notFoundError();
+      });
+
+      const result = await lib.checkDkim('cname-custom-test.com', 'storecustomdkim1');
+      expect(result.found).toBe(true);
+      expect(result.selector).toBe('storecustomdkim1');
+      expect(result.keyStrength).toEqual({ type: 'rsa', bits: 2048 });
+    });
   });
 });
 
