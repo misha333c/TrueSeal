@@ -345,6 +345,38 @@ async function insertLead({ name, email, storeUrl, message, domain }) {
   }
 }
 
+// Best-effort notification that a new lead came in — plain fetch against
+// the Telegram Bot API's sendMessage endpoint, no SDK needed. The lead
+// itself is already durably saved in Supabase by the time this runs, so a
+// failure here (missing env vars, Telegram API error, network issue) is
+// never allowed to fail the request; the caller just logs it.
+async function sendTelegramNotification({ name, email, storeUrl, message, domain }) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) {
+    throw new Error('Telegram is not configured (missing TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID).');
+  }
+
+  const text = `New TrueSeal lead: ${domain}\n\n` +
+    `Name: ${name}\n` +
+    `Email: ${email}\n` +
+    `Store URL: ${storeUrl}\n` +
+    `Domain: ${domain}\n` +
+    `Message: ${message || '(none)'}`;
+
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text }),
+    signal: AbortSignal.timeout(8000)
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Telegram sendMessage failed (${response.status}): ${detail}`);
+  }
+}
+
 app.post('/lead', leadLimiter, asyncHandler(async (req, res) => {
   const body = req.body || {};
 
@@ -385,6 +417,15 @@ app.post('/lead', leadLimiter, asyncHandler(async (req, res) => {
   } catch (err) {
     console.error(err);
     return res.status(502).json({ error: "We couldn't save your request. Please try again in a moment." });
+  }
+
+  try {
+    await sendTelegramNotification({ name, email, storeUrl, message, domain });
+  } catch (err) {
+    // The lead is already saved — missing env vars or a Telegram API
+    // failure is a "someone should check the logs" problem, not something
+    // the person submitting the form needs to see or retry over.
+    console.error('Failed to send Telegram lead notification:', err);
   }
 
   res.status(201).json({ success: true });
