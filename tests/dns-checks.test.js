@@ -134,7 +134,7 @@ describe('checkSpf', () => {
     const dkim = { found: false, status: 'not_found', selector: null, record: null, tags: {} };
     const dmarc = { found: false, record: null, policy: null, tags: {} };
     const { recommendations } = lib.buildScoreAndAdvice(spf, dkim, dmarc);
-    const spfRec = recommendations.find(r => r.issue.includes('DNS lookups to evaluate'));
+    const spfRec = recommendations.find(r => r.issue.includes('too many DNS lookups'));
 
     // eslint-disable-next-line no-console
     console.log('\nSPF over-limit recommendation:\nissue:', spfRec.issue, '\nfix:  ', spfRec.fix, '\n');
@@ -527,7 +527,7 @@ describe('a domain that exists but has zero SPF/DKIM/DMARC/extra records', () =>
     expect(recommendations).toHaveLength(3);
     expect(recommendations.some(r => r.issue.includes('No SPF record was found'))).toBe(true);
     expect(recommendations.some(r => r.issue.includes('No DKIM record was found'))).toBe(true);
-    expect(recommendations.some(r => r.issue.includes('No DMARC record was found'))).toBe(true);
+    expect(recommendations.some(r => r.issue.includes('no DMARC record'))).toBe(true);
 
     global.fetch = originalFetch;
   });

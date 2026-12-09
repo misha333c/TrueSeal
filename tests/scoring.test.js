@@ -47,7 +47,7 @@ describe('buildScoreAndAdvice — SPF', () => {
   test('lookupCount >= 10 scores 0 for SPF and includes a permerror recommendation', () => {
     const { score, recommendations } = buildScoreAndAdvice(spfFound(10), dkimNotFound(), dmarcNotFound());
     expect(score).toBe(0);
-    expect(recommendations.some(r => r.issue.includes('permerror'))).toBe(true);
+    expect(recommendations.some(r => r.issue.includes('too many DNS lookups'))).toBe(true);
   });
 
   test('lookupCount between 8 and 9 still scores 30 but warns it is close to the limit', () => {
@@ -59,7 +59,7 @@ describe('buildScoreAndAdvice — SPF', () => {
   test('multiple_records scores 0 and flags the records as invalid', () => {
     const { score, recommendations } = buildScoreAndAdvice(spfMultiple(3), dkimNotFound(), dmarcNotFound());
     expect(score).toBe(0);
-    expect(recommendations.some(r => r.issue.includes('3 SPF records') && r.issue.includes('invalid'))).toBe(true);
+    expect(recommendations.some(r => r.issue.includes('3 SPF records') && r.issue.includes('only one is allowed'))).toBe(true);
   });
 
   test('not found scores 0 and recommends adding SPF', () => {
@@ -149,14 +149,14 @@ describe('buildScoreAndAdvice — DMARC', () => {
   test('not found scores 0 and recommends adding a DMARC record', () => {
     const { score, recommendations } = buildScoreAndAdvice(spfNotFound(), dkimNotFound(), dmarcNotFound());
     expect(score).toBe(0);
-    const rec = recommendations.find(r => r.issue.includes('No DMARC record was found'));
+    const rec = recommendations.find(r => r.issue.includes('no DMARC record'));
     expect(rec).toBeDefined();
     expect(rec.fix).toContain('_dmarc.yourdomain.com');
   });
 
   test('reject policy with no rua tag recommends adding a reporting address', () => {
     const { recommendations } = buildScoreAndAdvice(spfNotFound(), dkimNotFound(), dmarcFound({ policy: 'reject', tags: {}, alignment: { spf: 'strict', dkim: 'strict' } }));
-    expect(recommendations.some(r => r.issue.includes('no visibility into what mail is being blocked'))).toBe(true);
+    expect(recommendations.some(r => r.issue.includes("you're not getting any reports"))).toBe(true);
   });
 
   test('reject policy with both alignment modes relaxed names both SPF and DKIM', () => {
